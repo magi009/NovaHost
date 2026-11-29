@@ -1,0 +1,53 @@
+name: Build NovaHost UF2
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build for Raspberry Pi Pico 2 W
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out NovaHost
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes cmake ninja-build build-essential gcc-arm-none-eabi libnewlib-arm-none-eabi python3
+
+      - name: Fetch Pico SDK and required submodules
+        run: git clone --depth 1 --recurse-submodules https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
+
+      - name: Fetch official Pico examples
+        run: git clone --depth 1 https://github.com/raspberrypi/pico-examples.git "$RUNNER_TEMP/pico-examples"
+
+      - name: Configure NovaHost Wi-Fi
+        run: python3 "$GITHUB_WORKSPACE/configure.py"
+        working-directory: ${{ runner.temp }}/pico-examples
+
+      - name: Configure Pico 2 W build
+        run: >-
+          cmake -S "$RUNNER_TEMP/pico-examples" -B "$RUNNER_TEMP/novahost-build" -G Ninja
+          -DPICO_BOARD=pico2_w
+          -DPICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
+
+      - name: Compile access point firmware
+        run: cmake --build "$RUNNER_TEMP/novahost-build" --target picow_access_point_background --parallel 2
+
+      - name: Verify UF2 output
+        run: test -s "$RUNNER_TEMP/novahost-build/pico_w/wifi/access_point/picow_access_point_background.uf2"
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: novahost-pico2w-uf2
+          path: ${{ runner.temp }}/novahost-build/pico_w/wifi/access_point/picow_access_point_background.uf2
+          if-no-files-found: error
+          retention-days: 30
