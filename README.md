@@ -1,4 +1,4 @@
-# NovaHost v0.4.1 — Raspberry Pi Pico 2 W
+# NovaHost v0.4.2 — Raspberry Pi Pico 2 W
 
 Firmware nativo (C, Pico SDK 2.2.0) que convierte el **Pico 2 W** en un servidor local de archivos autónomo: crea su propia red Wi-Fi y comparte por HTTP los archivos que copies desde Windows por USB. No necesita PC, router, Internet, Thonny ni CircuitPython para funcionar.
 
@@ -6,7 +6,9 @@ Firmware nativo (C, Pico SDK 2.2.0) que convierte el **Pico 2 W** en un servidor
 
 | Función | Detalle |
 |---|---|
-| Wi-Fi (punto de acceso) | SSID **NovaKaiHEN**, contraseña **Nova2026**, WPA2, canal 1 |
+| Wi-Fi AP (por defecto) | SSID **NovaKaiHEN**, contraseña **Nova2026**, WPA2, canal 1, IP 192.168.4.1 |
+| Wi-Fi cliente (STA) | Opcional: el Pico se une a una red existente (`wifi sta <SSID> <clave>`), muestra su IP; sin Internet |
+| Configuración persistente | Modo Wi-Fi, red STA, IP/puerto destino, modo de envío, ruta, timeout y reintentos se guardan en flash |
 | IP / DHCP | Pico en **192.168.4.1**; entrega direcciones 192.168.4.16–23 |
 | DNS local | Responde 192.168.4.1 a cualquier nombre (`http://novahost/` también funciona) |
 | Cualquier dominio en el 8080 | `http://<cualquier-nombre>:8080/` abre la web local del Pico (el DNS envía todos los nombres a 192.168.4.1) |
@@ -31,9 +33,9 @@ Actualizar el firmware con un `.uf2` **no borra** los archivos de la unidad, sie
 
 ## Instalación
 
-1. Descarga `NovaHost_v0.4.1.uf2` desde **Actions → Build NovaHost UF2 → (ejecución) → Artifacts → NovaHost_v0.4.1**.
+1. Descarga `NovaHost_v0.4.2.uf2` desde **Actions → Build NovaHost UF2 → (ejecución) → Artifacts → NovaHost_v0.4.2**.
 2. Desconecta el Pico, mantén pulsado **BOOTSEL** y conéctalo por USB; suelta el botón.
-3. Copia `NovaHost_v0.4.1.uf2` a la unidad **RP2350**. El Pico se reinicia solo.
+3. Copia `NovaHost_v0.4.2.uf2` a la unidad **RP2350**. El Pico se reinicia solo.
 
 En el primer arranque, si la zona de datos está vacía, NovaHost la formatea y crea `kaihen`.
 
@@ -116,7 +118,7 @@ GitHub Actions compila en cada push y en cada pull request:
 1. Pruebas en PC (`tests/host/run.sh`): formateador FAT12, lector FAT con nombres largos/Unicode/archivos fragmentados y el servidor HTTP con lwIP simulado.
 2. Compilación con Pico SDK **2.2.0**, `PICO_BOARD=pico2_w`, ARM GCC, CMake y Ninja.
 3. Comprobación de que el firmware no invade la zona de datos.
-4. Artefacto `NovaHost_v0.4.1` con `NovaHost_v0.4.1.uf2`, `.elf` y `SHA256SUMS.txt`.
+4. Artefacto `NovaHost_v0.4.2` con `NovaHost_v0.4.2.uf2`, `.elf` y `SHA256SUMS.txt`.
 
 Compilación local:
 
@@ -144,6 +146,13 @@ third_party/          servidores DHCP (MicroPython, MIT) y DNS (Raspberry Pi, BS
 tools/receptor.ps1    receptor de archivos para Windows
 tests/host/           pruebas en PC (FAT, HTTP y envio)
 ```
+
+## Robustez del envío (v0.4.2)
+
+- **Validación HTTP:** en modo `http`, un archivo solo cuenta como enviado si el receptor responde un código 2xx. En modo `crudo`, cuenta si se enviaron todos los bytes y la conexión cerró bien.
+- **Timeout y reintentos:** por archivo, configurables (`timeout`, `reintentos`), con registro de cada intento.
+- **Cancelación y progreso:** botón «Cancelar» en el panel y barra de progreso que se actualiza en vivo.
+- **Destino explícito:** se puede fijar la IP del receptor (no solo el último cliente) y queda guardada.
 
 ## Compatibilidad
 

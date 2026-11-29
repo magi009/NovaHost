@@ -3,7 +3,7 @@
 
 #include "hardware/flash.h"
 
-#define NOVAHOST_VERSION        "0.4.1"
+#define NOVAHOST_VERSION        "0.4.2"
 
 // ---- Wi-Fi (punto de acceso) ----
 #define WIFI_SSID               "NovaKaiHEN"

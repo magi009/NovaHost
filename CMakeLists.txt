@@ -18,6 +18,7 @@ pico_sdk_init()
 add_executable(novahost
     src/main.c
     src/log.c
+    src/novaconfig.c
     src/flash_disk.c
     src/fat_ro.c
     src/usb_msc.c
@@ -54,7 +55,7 @@ pico_enable_stdio_usb(novahost 0)
 pico_enable_stdio_uart(novahost 0)
 
 pico_set_program_name(novahost "NovaHost")
-pico_set_program_version(novahost "0.4.1")
+pico_set_program_version(novahost "0.4.2")
 pico_set_program_description(novahost "Servidor local de archivos Wi-Fi + unidad USB")
 
 pico_add_extra_outputs(novahost)

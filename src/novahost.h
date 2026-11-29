@@ -60,15 +60,22 @@ bool usb_msc_mounted(void);   // Windows tiene la unidad montada
 bool http_server_init(void);
 uint32_t http_active_connections(void);
 uint32_t http_total_requests(void);
+bool http_reboot_due(void);
 
-// ---------------- uploader.c (cliente HTTP de envio) ----------------
+// ---------------- uploader.c (cliente de envio) ----------------
 void uploader_start(void);
+void uploader_cancel(void);
 bool uploader_busy(void);
 void uploader_task(void);
 void uploader_set_target(const char *ip, uint16_t port);
 void uploader_print_target(void);
 void uploader_set_mode(bool raw);
 bool uploader_mode_raw(void);
+const char *uploader_state_str(void);
+void uploader_progress(int *idx, int *count, uint64_t *sent, uint64_t *total);
+const char *uploader_last_error(void);
+int uploader_ok_count(void);
+int uploader_fail_count(void);
 
 // ---------------- bootsel.c ----------------
 void bootsel_task(void);
@@ -78,6 +85,9 @@ void novahost_print_status(void);
 void novahost_print_listing(void);
 int  novahost_wifi_clients(void);
 void novahost_activity(void);
+const char *novahost_wifi_status(void);   // texto del estado wifi (AP/STA/IP)
+uint32_t novahost_ip(void);               // IP actual del Pico (host order)
+bool novahost_wifi_up(void);
 uint32_t netdiag_last_client_ip(void);   // ultima IP de cliente vista (net_diag)
 
 #endif

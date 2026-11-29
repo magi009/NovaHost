@@ -16,7 +16,9 @@
 #include "lwip/ip_addr.h"
 
 #include "novahost.h"
+#include "novaconfig.h"
 #include "log.h"
+#include "hardware/watchdog.h"
 
 #define HTTP_PORT     80
 #define HTTP_PORT_ALT 8080
@@ -45,6 +47,7 @@ static conn_t conns[MAX_CONN];
 static struct tcp_pcb *listen_pcb;
 static struct tcp_pcb *listen_pcb_alt;
 static uint32_t total_requests;
+static uint32_t reboot_pending_ms;   // 0 = sin reinicio pendiente
 static uint8_t tmpbuf[TCP_MSS];
 static fat_entry_t ent;            // un solo hilo: entradas compartidas
 static fat_entry_t ent2;
@@ -52,6 +55,11 @@ static char dpath[600];
 static char fpath[700];
 
 uint32_t http_total_requests(void) { return total_requests; }
+
+// Devuelve true cuando toca reiniciar (pedido desde el panel) y la respuesta ya salio.
+bool http_reboot_due(void) {
+    return reboot_pending_ms && to_ms_since_boot(get_absolute_time()) >= reboot_pending_ms;
+}
 uint32_t http_active_connections(void) {
     uint32_t n = 0;
     for (int i = 0; i < MAX_CONN; i++) if (conns[i].st != C_FREE) n++;
@@ -318,15 +326,60 @@ static void panel_header(sb_t *b) {
                "<title>NovaHost</title><style>");
     sb_puts(b, PANEL_CSS);
     sb_puts(b, "</style></head><body><h1>NovaHost <small>v" NOVAHOST_VERSION " &middot; Pico 2 W</small></h1>");
-    sb_printf(b, "<div class=card>Red <b>" WIFI_SSID "</b> &middot; IP <b>" AP_IP_STR "</b> &middot; "
-                 "Clientes Wi-Fi: <b>%d</b><br>Direcciones: http://" AP_IP_STR "/ y http://" AP_IP_STR ":8080/<br>USB: %s &middot; Activo: %luh %02lum %02lus</div>",
-              novahost_wifi_clients(),
+    sb_printf(b, "<div class=card>%s", novahost_wifi_status());
+    if (!(g_cfg.wifi_mode == WIFI_MODE_STA)) sb_printf(b, " &middot; Clientes: <b>%d</b>", novahost_wifi_clients());
+    sb_printf(b, "<br>USB: %s &middot; Activo: %luh %02lum %02lus</div>",
               usb_msc_mounted() ? "<span class=ok>unidad conectada al PC</span>" : "sin PC",
               (unsigned long)(up / 3600), (unsigned long)(up / 60 % 60), (unsigned long)(up % 60));
-    sb_puts(b, "<div class=card><b>Enviar al host</b><br>"
-               "<a href=\"/api/send\" style=\"display:inline-block;background:#4f8cff;color:#fff;"
-               "padding:8px 16px;border-radius:8px;margin-top:4px\">Enviar archivos ahora</a>"
-               " <span class=f>(tambien con una pulsacion corta de BOOTSEL)</span></div>");
+
+    // Destino y envio, con progreso que se actualiza por JS
+    ip_addr_t tip;
+    char dest[48];
+    if (g_cfg.target_ip) { ip_addr_set_ip4_u32(&tip, lwip_htonl(g_cfg.target_ip)); snprintf(dest, sizeof(dest), "%s:%u", ipaddr_ntoa(&tip), g_cfg.target_port); }
+    else snprintf(dest, sizeof(dest), "automatico : %u", g_cfg.target_port);
+    sb_printf(b, "<div class=card><b>Enviar al host</b> &middot; destino <b>%s</b> &middot; modo %s<br>", dest, g_cfg.send_raw ? "crudo" : "http");
+    sb_puts(b, "<button onclick=\"send()\" style=\"background:#4f8cff;color:#fff;border:0;padding:8px 16px;border-radius:8px;margin:6px 6px 0 0;cursor:pointer\">Enviar ahora</button>"
+               "<button onclick=\"cancelar()\" style=\"background:#5a2a2a;color:#fff;border:0;padding:8px 16px;border-radius:8px;margin-top:6px;cursor:pointer\">Cancelar</button>"
+               "<div class=bar style=\"margin-top:8px\"><i id=pb style=\"width:0%\"></i></div>"
+               "<div id=pt class=f>Listo. Tambien se envia con una pulsacion corta de BOOTSEL.</div>"
+               "<div id=pe class=bad></div></div>");
+
+    // Configuracion
+    sb_puts(b, "<details class=card><summary><b>Configuracion</b></summary>"
+               "<form onsubmit=\"return guardar(event)\" style=\"margin-top:8px;line-height:2\">"
+               "IP receptor <input id=ip placeholder=auto style=\"width:9em\"> "
+               "Puerto <input id=port style=\"width:5em\"><br>"
+               "Modo <select id=raw><option value=1>crudo (payload)</option><option value=0>http (POST)</option></select> "
+               "Ruta POST <input id=path style=\"width:7em\"><br>"
+               "Timeout(ms) <input id=to style=\"width:6em\"> Reintentos <input id=re style=\"width:4em\"><br>"
+               "<button style=\"background:#2e7d4f;color:#fff;border:0;padding:6px 14px;border-radius:8px;margin-top:6px;cursor:pointer\">Guardar</button>"
+               " <span id=cs class=f></span></form>"
+               "<div style=\"margin-top:8px\"><a href=\"/api/reboot\" onclick=\"return confirm('Reiniciar el Pico?')\" "
+               "style=\"color:#ff9f9f\">Reiniciar el Pico</a></div></details>");
+
+    // Script de progreso/config
+    sb_puts(b,
+      "<script>"
+      "function g(i){return document.getElementById(i)}"
+      "async function poll(){try{let r=await fetch('/api/status');let s=await r.json();"
+      "let pct=s.send_total?Math.floor(s.send_sent*100/s.send_total):0;"
+      "g('pb').style.width=pct+'%';"
+      "if(s.send_state!='inactivo'){g('pt').textContent='Enviando '+(s.send_idx+1)+'/'+s.send_count+' - '+pct+'%'}"
+      "else if(s.send_count){g('pt').textContent='Ultimo envio: '+s.send_ok+' ok, '+s.send_fail+' con error'}"
+      "g('pe').textContent=s.send_error||'';"
+      "}catch(e){}}"
+      "setInterval(poll,1000);poll();"
+      "async function send(){await fetch('/api/send');poll()}"
+      "async function cancelar(){await fetch('/api/cancel');poll()}"
+      "async function cfg(){let r=await fetch('/api/config');return r.json()}"
+      "async function fill(){let c=await cfg();g('ip').value=c.ip||'';g('port').value=c.port;g('raw').value=c.raw?1:0;g('path').value=c.path;g('to').value=c.timeout;g('re').value=c.retries}"
+      "fill();"
+      "async function guardar(e){e.preventDefault();let q=new URLSearchParams();"
+      "q.set('ip',g('ip').value);q.set('port',g('port').value);q.set('raw',g('raw').value);"
+      "q.set('path',g('path').value);q.set('timeout',g('to').value);q.set('retries',g('re').value);"
+      "let r=await fetch('/api/config?'+q.toString());let j=await r.json();"
+      "g('cs').textContent=j.ok?'guardado':'error';return false}"
+      "</script>");
 }
 
 static void panel_storage(sb_t *b) {
@@ -438,8 +491,78 @@ static void respond_status_json(conn_t *c, bool head) {
     } else {
         sb_puts(&b, "\"total_bytes\":null,\"free_bytes\":null,");
     }
-    sb_printf(&b, "\"http_requests\":%lu,\"flash_block_writes\":%lu}", (unsigned long)total_requests,
+    sb_printf(&b, "\"http_requests\":%lu,\"flash_block_writes\":%lu,", (unsigned long)total_requests,
               (unsigned long)disk_flash_writes());
+    // Progreso de envio
+    int idx, cnt; uint64_t s, tot;
+    uploader_progress(&idx, &cnt, &s, &tot);
+    sb_puts(&b, "\"send_state\":");
+    sb_json(&b, uploader_state_str());
+    sb_printf(&b, ",\"send_idx\":%d,\"send_count\":%d,\"send_sent\":%lu,\"send_total\":%lu,\"send_ok\":%d,\"send_fail\":%d,",
+              idx, cnt, (unsigned long)s, (unsigned long)tot, uploader_ok_count(), uploader_fail_count());
+    sb_puts(&b, "\"send_error\":");
+    sb_json(&b, uploader_last_error());
+    sb_puts(&b, ",\"wifi_status\":");
+    sb_json(&b, novahost_wifi_status());
+    sb_puts(&b, "}");
+    queue_response(c, 200, "OK", "application/json", "Access-Control-Allow-Origin: *\r\n", b.p ? b.p : "", b.len, head);
+    free(b.p);
+}
+
+// Lee un parametro de la query string (?a=b&c=d) a dst. Devuelve true si existe.
+static bool query_get(const char *q, const char *key, char *dst, size_t dstsz) {
+    if (!q) return false;
+    size_t kl = strlen(key);
+    const char *p = q;
+    while ((p = strchr(p, key[0] ? key[0] : '?'))) {
+        // buscar "key=" delimitado por & o ?
+        if ((p == q || p[-1] == '?' || p[-1] == '&') && strncmp(p, key, kl) == 0 && p[kl] == '=') {
+            const char *v = p + kl + 1;
+            size_t o = 0;
+            while (*v && *v != '&' && o + 1 < dstsz) {
+                char ch = *v++;
+                if (ch == '+') ch = ' ';
+                else if (ch == '%' && isxdigit((unsigned char)v[0]) && isxdigit((unsigned char)v[1])) {
+                    char hx[3] = { v[0], v[1], 0 }; ch = (char)strtol(hx, NULL, 16); v += 2;
+                }
+                dst[o++] = ch;
+            }
+            dst[o] = 0;
+            return true;
+        }
+        p++;
+    }
+    return false;
+}
+
+static void respond_config_json(conn_t *c, const char *query, bool head) {
+    // Si vienen parametros, aplicarlos y guardar
+    bool changed = false;
+    char v[80];
+    if (query_get(query, "ip", v, sizeof(v))) {
+        if (v[0] == 0 || !strcmp(v, "auto")) { g_cfg.target_ip = 0; changed = true; }
+        else { ip_addr_t a; if (ipaddr_aton(v, &a)) { g_cfg.target_ip = lwip_ntohl(ip_addr_get_ip4_u32(&a)); changed = true; } }
+    }
+    if (query_get(query, "port", v, sizeof(v)) && v[0]) { g_cfg.target_port = (uint16_t)atoi(v); changed = true; }
+    if (query_get(query, "raw", v, sizeof(v))) { g_cfg.send_raw = atoi(v) != 0; changed = true; }
+    if (query_get(query, "path", v, sizeof(v)) && v[0]) { strncpy(g_cfg.http_path, v, sizeof(g_cfg.http_path) - 1); g_cfg.http_path[sizeof(g_cfg.http_path) - 1] = 0; changed = true; }
+    if (query_get(query, "timeout", v, sizeof(v)) && v[0]) { g_cfg.timeout_ms = (uint16_t)atoi(v); changed = true; }
+    if (query_get(query, "retries", v, sizeof(v)) && v[0]) { g_cfg.retries = (uint8_t)atoi(v); changed = true; }
+    bool saved = true;
+    if (changed) saved = config_save();
+
+    sb_t b; sb_init(&b, 256);
+    sb_puts(&b, "{\"ok\":");
+    sb_puts(&b, saved ? "true" : "false");
+    if (g_cfg.target_ip) {
+        ip_addr_t a; ip_addr_set_ip4_u32(&a, lwip_htonl(g_cfg.target_ip));
+        sb_puts(&b, ",\"ip\":"); sb_json(&b, ipaddr_ntoa(&a));
+    } else {
+        sb_puts(&b, ",\"ip\":\"\"");
+    }
+    sb_printf(&b, ",\"port\":%u,\"raw\":%s,", g_cfg.target_port, g_cfg.send_raw ? "true" : "false");
+    sb_puts(&b, "\"path\":"); sb_json(&b, g_cfg.http_path);
+    sb_printf(&b, ",\"timeout\":%u,\"retries\":%u}", g_cfg.timeout_ms, g_cfg.retries);
     queue_response(c, 200, "OK", "application/json", "Access-Control-Allow-Origin: *\r\n", b.p ? b.p : "", b.len, head);
     free(b.p);
 }
@@ -648,6 +771,24 @@ static void handle_request(conn_t *c) {
         static const char body[] = "{\"ok\":true,\"msg\":\"envio iniciado\"}";
         queue_response(c, 200, "OK", "application/json", "Access-Control-Allow-Origin: *\r\n",
                        body, sizeof(body) - 1, head);
+        return;
+    }
+    if (!strcmp(dpath, "/api/cancel")) {
+        uploader_cancel();
+        static const char body[] = "{\"ok\":true,\"msg\":\"cancelado\"}";
+        queue_response(c, 200, "OK", "application/json", "Access-Control-Allow-Origin: *\r\n",
+                       body, sizeof(body) - 1, head);
+        return;
+    }
+    if (!strcmp(dpath, "/api/config")) {
+        respond_config_json(c, q, head);
+        return;
+    }
+    if (!strcmp(dpath, "/api/reboot")) {
+        static const char body[] = "<!doctype html><meta charset=utf-8><body style=\"font-family:sans-serif;"
+            "background:#10131a;color:#e8ecf4;padding:1em\">Reiniciando NovaHost... vuelve a conectarte en unos segundos.</body>";
+        queue_response(c, 200, "OK", "text/html; charset=utf-8", NULL, body, sizeof(body) - 1, head);
+        reboot_pending_ms = to_ms_since_boot(get_absolute_time()) + 400;
         return;
     }
 
