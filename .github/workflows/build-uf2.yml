@@ -2,7 +2,7 @@ name: Build NovaHost UF2
 
 on:
   push:
-    branches: [main, 'novahost-v0.3', 'novahost-v0.3.1']
+    branches: [main, 'novahost-v0.3', 'novahost-v0.3.1', 'novahost-v0.3.2']
   pull_request:
   workflow_dispatch:
 
@@ -88,17 +88,17 @@ jobs:
       - name: Preparar entregables
         run: |
           mkdir -p dist
-          cp build/novahost.uf2 dist/NovaHost_v0.3.1.uf2
-          cp build/novahost.elf dist/NovaHost_v0.3.1.elf
+          cp build/novahost.uf2 dist/NovaHost_v0.3.2.uf2
+          cp build/novahost.elf dist/NovaHost_v0.3.2.elf
           cd dist
-          sha256sum NovaHost_v0.3.1.uf2 NovaHost_v0.3.1.elf > SHA256SUMS.txt
+          sha256sum NovaHost_v0.3.2.uf2 NovaHost_v0.3.2.elf > SHA256SUMS.txt
           cat SHA256SUMS.txt
           ls -l
 
       - name: Subir firmware
         uses: actions/upload-artifact@v4
         with:
-          name: NovaHost_v0.3.1
+          name: NovaHost_v0.3.2
           path: dist/
           if-no-files-found: error
           retention-days: 90

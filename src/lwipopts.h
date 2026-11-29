@@ -49,4 +49,9 @@
 #define LINK_STATS                  0
 #define LWIP_STATS                  0
 
+
+// Diagnostico: ver cada paquete IPv4 entrante (src/net_diag.c)
+#define LWIP_HOOK_FILENAME          "novahost_hooks.h"
+#define LWIP_HOOK_IP4_INPUT(p, inp) novahost_ip4_input_hook((p), (inp))
+
 #endif

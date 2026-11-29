@@ -593,7 +593,11 @@ static void handle_request(conn_t *c) {
         char shown[96];
         size_t n = tlen < sizeof(shown) - 1 ? tlen : sizeof(shown) - 1;
         memcpy(shown, target, n); shown[n] = 0;
-        LOG("HTTP %s %s %s", ipbuf, method, shown);
+        char hshown[64];
+        size_t hn = host ? (host_len < sizeof(hshown) - 1 ? host_len : sizeof(hshown) - 1) : 0;
+        if (host) memcpy(hshown, host, hn);
+        hshown[hn] = 0;
+        LOG("HTTP %s %s %s (Host: %s)", ipbuf, method, shown, hn ? hshown : "-");
     }
     novahost_activity();
 
