@@ -1,9 +1,26 @@
 from pathlib import Path
 import re
-p=Path("examples/pico_w/wifi/access_point/picow_access_point.c")
-s=p.read_text()
-s,n=re.subn(r'(const char\s*\*\s*ap_name\s*=\s*)"[^"]*"',r'\1"NovaKaiHEN"',s)
-s,m=re.subn(r'(const char\s*\*\s*password\s*=\s*)"[^"]*"',r'\1"Nova2026"',s)
-if not n or not m:
-    raise RuntimeError("Upstream AP configuration changed; inspect source")
-p.write_text(s)
+
+source = Path("pico_w/wifi/access_point/picow_access_point.c")
+if not source.is_file():
+    raise FileNotFoundError(f"Expected upstream Pico example at {source}")
+
+text = source.read_text(encoding="utf-8")
+text, ssid_count = re.subn(
+    r'(const char\s*\*\s*ap_name\s*=\s*)"[^"]*"',
+    r'\1"NovaKaiHEN"',
+    text,
+)
+text, password_count = re.subn(
+    r'(const char\s*\*\s*password\s*=\s*)"[^"]*"',
+    r'\1"Nova2026"',
+    text,
+)
+
+if ssid_count != 1 or password_count != 1:
+    raise RuntimeError(
+        "Upstream access-point source changed: expected one SSID and one password declaration; "
+        f"found {ssid_count} and {password_count}. Inspect the source before building."
+    )
+
+source.write_text(text, encoding="utf-8")
