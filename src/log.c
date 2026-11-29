@@ -1,0 +1,150 @@
+// Registros de diagnostico por USB serie (CDC) y consola de comandos.
+#include <string.h>
+#include <stdlib.h>
+#include "pico/stdlib.h"
+#include "pico/stdio/driver.h"
+#include "pico/bootrom.h"
+#include "hardware/watchdog.h"
+#include "tusb.h"
+
+#include "log.h"
+#include "novahost.h"
+
+#define LOG_RING_SIZE 8192u
+
+static char ring[LOG_RING_SIZE];
+static uint32_t ring_head;   // siguiente posicion a escribir
+static uint32_t ring_tail;   // siguiente posicion a enviar
+static bool was_connected;
+
+static void ring_put(const char *buf, int len) {
+    for (int i = 0; i < len; i++) {
+        ring[ring_head % LOG_RING_SIZE] = buf[i];
+        ring_head++;
+        if (ring_head - ring_tail > LOG_RING_SIZE) {
+            ring_tail = ring_head - LOG_RING_SIZE;  // se pierden los mas antiguos
+        }
+    }
+}
+
+static void cdc_out_chars(const char *buf, int len) {
+    ring_put(buf, len);
+}
+
+static void cdc_out_flush(void) {
+}
+
+static int cdc_in_chars(char *buf, int len) {
+    (void)buf; (void)len;
+    return PICO_ERROR_NO_DATA;   // la consola lee el CDC directamente
+}
+
+static stdio_driver_t cdc_stdio_driver = {
+    .out_chars = cdc_out_chars,
+    .out_flush = cdc_out_flush,
+    .in_chars = cdc_in_chars,
+#if PICO_STDIO_ENABLE_CRLF_SUPPORT
+    .crlf_enabled = true,
+#endif
+};
+
+void log_init(void) {
+    stdio_set_driver_enabled(&cdc_stdio_driver, true);
+}
+
+static void drain(void) {
+    if (!tud_cdc_connected()) {
+        was_connected = false;
+        return;
+    }
+    if (!was_connected) {
+        // Terminal recien abierto: reenviar el historial guardado
+        was_connected = true;
+        ring_tail = (ring_head > LOG_RING_SIZE) ? ring_head - LOG_RING_SIZE : 0;
+    }
+    bool wrote = false;
+    while (ring_tail != ring_head) {
+        uint32_t avail = tud_cdc_write_available();
+        if (avail == 0) break;
+        uint32_t idx = ring_tail % LOG_RING_SIZE;
+        uint32_t n = ring_head - ring_tail;
+        if (n > LOG_RING_SIZE - idx) n = LOG_RING_SIZE - idx;
+        if (n > avail) n = avail;
+        uint32_t w = tud_cdc_write(&ring[idx], n);
+        ring_tail += w;
+        wrote = true;
+        if (w < n) break;
+    }
+    if (wrote) tud_cdc_write_flush();
+}
+
+// ---------------- Consola ----------------
+
+static char line[64];
+static uint32_t line_len;
+
+static void print_help(void) {
+    printf("\nComandos NovaHost:\n"
+           "  help        esta ayuda\n"
+           "  status      estado del sistema\n"
+           "  ls          lista la carpeta /" SHARE_DIR "\n"
+           "  sync        graba en flash la cache pendiente\n"
+           "  reboot      reinicia el Pico\n"
+           "  bootsel     reinicia en modo BOOTSEL (para actualizar firmware)\n"
+           "  format SI   BORRA la unidad y crea /" SHARE_DIR " vacia\n\n");
+}
+
+static void run_command(char *cmd) {
+    while (*cmd == ' ') cmd++;
+    if (*cmd == 0) return;
+    if (!strcmp(cmd, "help") || !strcmp(cmd, "?")) {
+        print_help();
+    } else if (!strcmp(cmd, "status")) {
+        novahost_print_status();
+    } else if (!strcmp(cmd, "ls")) {
+        novahost_print_listing();
+    } else if (!strcmp(cmd, "sync")) {
+        disk_sync();
+        LOG("cache grabada en flash");
+    } else if (!strcmp(cmd, "reboot")) {
+        LOG("reiniciando...");
+        disk_sync();
+        watchdog_reboot(0, 0, 50);
+        while (1) tight_loop_contents();
+    } else if (!strcmp(cmd, "bootsel")) {
+        LOG("entrando en modo BOOTSEL...");
+        disk_sync();
+        sleep_ms(50);
+        reset_usb_boot(0, 0);
+    } else if (!strcmp(cmd, "format SI")) {
+        LOG("formateando la unidad por peticion del usuario");
+        disk_format_now();
+    } else if (!strncmp(cmd, "format", 6)) {
+        printf("Para borrar TODO escribe exactamente: format SI\n");
+    } else {
+        printf("Comando desconocido: '%s' (escribe help)\n", cmd);
+    }
+}
+
+void log_task(void) {
+    if (tud_cdc_connected()) {
+        while (tud_cdc_available()) {
+            char c;
+            if (tud_cdc_read(&c, 1) != 1) break;
+            if (c == '\r' || c == '\n') {
+                if (line_len) {
+                    printf("\n");
+                    line[line_len] = 0;
+                    run_command(line);
+                    line_len = 0;
+                }
+            } else if (c == 8 || c == 127) {
+                if (line_len) { line_len--; printf("\b \b"); }
+            } else if (line_len < sizeof(line) - 1 && c >= 32) {
+                line[line_len++] = c;
+                putchar(c);  // eco
+            }
+        }
+    }
+    drain();
+}

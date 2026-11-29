@@ -1,27 +1,127 @@
-# NovaHost v0.2
+# NovaHost v0.3 — Raspberry Pi Pico 2 W
 
-Firmware nativo de punto de acceso local para **Raspberry Pi Pico 2 W**. Crea la red Wi-Fi:
+Firmware nativo (C, Pico SDK 2.2.0) que convierte el **Pico 2 W** en un servidor local de archivos autónomo: crea su propia red Wi-Fi y comparte por HTTP los archivos que copies desde Windows por USB. No necesita PC, router, Internet, Thonny ni CircuitPython para funcionar.
 
-- **SSID:** NovaKaiHEN
-- **Contraseña:** Nova2026
-- **IP del Pico:** 192.168.4.1
+## Qué hace
 
-Este prototipo ofrece una red local; no enruta Internet ni modifica archivos de la consola. Está basado en el ejemplo `access_point` de `raspberrypi/pico-examples` (BSD-3-Clause).
+| Función | Detalle |
+|---|---|
+| Wi-Fi (punto de acceso) | SSID **NovaKaiHEN**, contraseña **Nova2026**, WPA2, canal 1 |
+| IP / DHCP | Pico en **192.168.4.1**; entrega direcciones 192.168.4.16–23 |
+| DNS local | Responde 192.168.4.1 a cualquier nombre (`http://novahost/` también funciona; los teléfonos y consolas muestran el panel como portal cautivo) |
+| Unidad USB | Al conectarlo a Windows aparece la unidad **NOVAHOST** (FAT12, ~2 MB) con la carpeta **kaihen** |
+| Persistencia | Los archivos se guardan en los últimos 2 MB de la flash y sobreviven a apagados y reinicios |
+| Servidor HTTP | Panel web con archivos y espacio libre; descarga con soporte de `Range` |
+| Diagnóstico | Puerto serie USB con registros y consola de comandos |
+| Arranque | Automático al recibir alimentación; watchdog de 8 s |
 
-## Compilación automática
+## Mapa de memoria flash (4 MB)
 
-Cada push a `main` inicia GitHub Actions. También puedes iniciar una compilación manual desde **Actions → Build NovaHost UF2 → Run workflow**.
+```
+0x000000 ─ firmware (≈ 0,5–1 MB, se verifica en la compilación que no pase de 2 MB)
+0x200000 ─ unidad de datos FAT12 de 2 MB (4096 sectores de 512 B, clusters de 1 KB)
+0x400000 ─ fin
+```
 
-Al terminar, abre la ejecución exitosa, baja a **Artifacts** y descarga `novahost-pico2w-uf2`. El archivo es:
-
-`picow_access_point_background.uf2`
+Actualizar el firmware con un `.uf2` **no borra** los archivos de la unidad, siempre que el UF2 no escriba más allá de los 2 MB (NovaHost no lo hace).
 
 ## Instalación
 
-1. Apaga el Pico 2 W.
-2. Mantén presionado **BOOTSEL** y conéctalo por USB.
-3. Suelta BOOTSEL cuando aparezca la unidad de almacenamiento.
-4. Copia el archivo UF2 a esa unidad. El Pico se reiniciará.
-5. Desde el Switch o el teléfono, conéctate a **NovaKaiHEN** con la contraseña **Nova2026** y abre `http://192.168.4.1/`.
+1. Descarga `NovaHost_v0.3.uf2` desde **Actions → Build NovaHost UF2 → (ejecución) → Artifacts → NovaHost_v0.3**.
+2. Desconecta el Pico, mantén pulsado **BOOTSEL** y conéctalo por USB; suelta el botón.
+3. Copia `NovaHost_v0.3.uf2` a la unidad **RP2350**. El Pico se reinicia solo.
 
-Verifica el funcionamiento y el alcance en el hardware antes de usarlo para otros fines.
+En el primer arranque, si la zona de datos está vacía, NovaHost la formatea y crea `kaihen`.
+
+## Uso
+
+### Copiar archivos (Windows)
+1. Conecta el Pico al PC: aparece la unidad **NOVAHOST**.
+2. Copia, sustituye o elimina archivos dentro de **kaihen** (también se permiten subcarpetas).
+3. Antes de desconectar, usa **Expulsar** en Windows (o espera unos segundos a que el LED deje de parpadear rápido). NovaHost graba la caché en flash al expulsar y tras 250 ms sin escrituras.
+
+Tus archivos (≈ 376 KB descomprimidos) caben de sobra: hay ≈ 2 MB útiles.
+
+### Acceder por Wi-Fi
+1. Conéctate a **NovaKaiHEN** (contraseña **Nova2026**).
+2. Abre `http://192.168.4.1/`.
+
+| Ruta | Respuesta |
+|---|---|
+| `/` | Panel: red, clientes, estado USB, espacio usado/libre y lista de `kaihen` |
+| `/kaihen/<archivo>` | Descarga directa (añade `?dl=1` para forzar "guardar como") |
+| `/kaihen/<carpeta>/` | Lista de una subcarpeta |
+| `/files/<archivo>` | Alias de `/kaihen/<archivo>` |
+| `/api/status` | Estado en JSON |
+| `/api/files` | Lista de `kaihen` en JSON (`/api/files/<carpeta>` para subcarpetas) |
+
+### Funcionamiento sin PC
+Alimenta el Pico con cualquier cargador USB o batería: arranca solo y sirve los archivos por Wi-Fi.
+
+## Protección contra corrupción
+
+- Todo el firmware corre en un único hilo: el USB y el servidor HTTP **nunca** acceden a la flash al mismo tiempo.
+- El servidor HTTP es de **solo lectura**; solo Windows modifica los archivos.
+- Mientras Windows escribe (y durante 2 s después), el servidor responde `503` con recarga automática en lugar de leer un sistema de archivos a medio modificar.
+- Si Windows modifica la unidad durante una descarga, la transferencia se corta (el cliente ve una descarga incompleta en lugar de datos mezclados).
+- Las escrituras se agrupan en bloques de 4 KB y se verifican tras grabarse.
+
+Limitación: desconectar el cable **mientras** Windows está copiando puede dejar el archivo en curso incompleto, como en cualquier memoria USB.
+
+## Consola serie
+
+En Windows aparece también un puerto COM ("NovaHost Registros"). Ábrelo con cualquier terminal (PuTTY, Tera Term, monitor serie de Arduino, 115200 baudios, aunque la velocidad es indiferente). Al abrirlo se muestran los últimos 8 KB de registros desde el arranque.
+
+| Comando | Acción |
+|---|---|
+| `help` | Lista de comandos |
+| `status` | Wi-Fi, clientes, USB, espacio, peticiones HTTP |
+| `ls` | Lista `kaihen` |
+| `sync` | Graba la caché pendiente |
+| `reboot` | Reinicia |
+| `bootsel` | Reinicia en modo BOOTSEL para actualizar el firmware sin pulsar el botón |
+| `format SI` | **Borra todo** y recrea la unidad con `kaihen` vacía |
+
+LED: parpadeo lento = en espera; rápido = actividad (USB o HTTP).
+
+## Compilación
+
+GitHub Actions compila en cada push y en cada pull request:
+
+1. Pruebas en PC (`tests/host/run.sh`): formateador FAT12, lector FAT con nombres largos/Unicode/archivos fragmentados y el servidor HTTP con lwIP simulado.
+2. Compilación con Pico SDK **2.2.0**, `PICO_BOARD=pico2_w`, ARM GCC, CMake y Ninja.
+3. Comprobación de que el firmware no invade la zona de datos.
+4. Artefacto `NovaHost_v0.3` con `NovaHost_v0.3.uf2`, `.elf` y `SHA256SUMS.txt`.
+
+Compilación local:
+
+```sh
+git clone --branch 2.2.0 https://github.com/raspberrypi/pico-sdk.git
+git -C pico-sdk submodule update --init lib/tinyusb lib/cyw43-driver lib/lwip
+cmake -S . -B build -G Ninja -DPICO_BOARD=pico2_w -DPICO_SDK_PATH=$PWD/pico-sdk -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+## Estructura
+
+```
+src/main.c            arranque, Wi-Fi AP, bucle principal, LED, watchdog
+src/flash_disk.c      dispositivo de bloques en flash + caché 4 KB + formateo FAT12
+src/fat_ro.c          lector FAT12/16 de solo lectura (nombres largos)
+src/usb_msc.c         callbacks TinyUSB MSC
+src/usb_descriptors.c dispositivo USB compuesto CDC + MSC
+src/http_server.c     servidor HTTP (lwIP raw)
+src/log.c             registros por CDC + consola
+third_party/          servidores DHCP (MicroPython, MIT) y DNS (Raspberry Pi, BSD-3) de pico-examples
+tests/host/           pruebas en PC
+```
+
+## Compatibilidad
+
+- Probado por software (pruebas en PC y compilación); **verifica en tu hardware** el alcance Wi-Fi y el reconocimiento de la unidad en tu Windows.
+- La compatibilidad con el receptor de **Seedsow** no está verificada. NovaHost sirve archivos por HTTP/1.1 estándar (`GET`/`HEAD`, `Content-Length`, `Range`) en `http://192.168.4.1/kaihen/<archivo>`; si Seedsow necesita otro protocolo o ruta, habrá que adaptarlo.
+- El VID/PID USB (`0xCAFE:0x4E48`) es el de pruebas de TinyUSB; es adecuado para uso personal.
+
+## Licencias
+
+`third_party/dhcpserver` (MIT, MicroPython) y `third_party/dnsserver` (BSD-3-Clause, Raspberry Pi) provienen de `raspberrypi/pico-examples`; ver `third_party/`.

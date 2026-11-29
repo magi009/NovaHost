@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Pruebas en el PC (gcc) del formateador FAT12, el lector FAT y el servidor HTTP.
+# Uso: tests/host/run.sh <ruta a lwip/src/include>
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="$HERE/../../src"
+LWIP_INC="${1:?indica la ruta a lwip/src/include}"
+OUT="$(mktemp -d)"
+cd "$OUT"
+CFLAGS="-D_GNU_SOURCE -DNOVAHOST_HOST_TEST -g -fsanitize=address,undefined -Wall -Wno-unused-function -Wno-unused-result -I $HERE/stubs -I $SRC"
+
+gcc $CFLAGS -o test_fat "$HERE/test_fat.c" "$SRC/flash_disk.c" "$SRC/fat_ro.c"
+./test_fat > fmt.txt                  # formatea una flash vacia y guarda img.bin
+grep -q "kaihen cl=2 attr=10" fmt.txt
+python3 "$HERE/mkimg.py" img.bin test_disk.img > expected.txt
+./test_fat test_disk.img "kaihen/SUB FOLDER/archivo numero 39 con nombre largo.bin" > got.txt
+cat got.txt
+grep -q "find 'kaihen/SUB FOLDER/archivo numero 39 con nombre largo.bin' ok size=3900" got.txt
+while read -r line; do
+    sum="${line##*sum=}"
+    grep -q "sum=$sum" got.txt || { echo "FALLO: checksum $line"; exit 1; }
+done < expected.txt
+
+gcc $CFLAGS -I "$LWIP_INC" -o test_http "$HERE/test_http.c" "$SRC/http_server.c" "$SRC/flash_disk.c" "$SRC/fat_ro.c"
+./test_http > http.txt 2>&1
+grep -c "closed=1 aborted=0" http.txt | grep -qx 18
+grep -q "body sum=2f387edd" http.txt      # Lullaby demo payload.bin completo
+grep -q "body sum=b2575143" http.txt      # kaiHEN_big.bin completo
+grep -q "body sum=be260500" http.txt      # seedsow.nro con ventana TCP pequena
+grep -q "Content-Range: bytes 1000-1999/230024" http.txt
+grep -q "503 Service Unavailable" http.txt
+grep -q "Location: http://192.168.4.1/" http.txt
+echo "OK: todas las pruebas en PC pasaron"
