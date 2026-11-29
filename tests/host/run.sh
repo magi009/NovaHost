@@ -29,5 +29,6 @@ grep -q "body sum=b2575143" http.txt      # kaiHEN_big.bin completo
 grep -q "body sum=be260500" http.txt      # seedsow.nro con ventana TCP pequena
 grep -q "Content-Range: bytes 1000-1999/230024" http.txt
 grep -q "503 Service Unavailable" http.txt
-grep -q "Location: http://192.168.4.1/" http.txt
+grep -q "X-Organization: Nintendo" http.txt
+grep -A12 "generate_204" http.txt | grep -q "200 OK"
 echo "OK: todas las pruebas en PC pasaron"

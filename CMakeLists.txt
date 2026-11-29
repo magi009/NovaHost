@@ -50,7 +50,7 @@ pico_enable_stdio_usb(novahost 0)
 pico_enable_stdio_uart(novahost 0)
 
 pico_set_program_name(novahost "NovaHost")
-pico_set_program_version(novahost "0.3.0")
+pico_set_program_version(novahost "0.3.1")
 pico_set_program_description(novahost "Servidor local de archivos Wi-Fi + unidad USB")
 
 pico_add_extra_outputs(novahost)

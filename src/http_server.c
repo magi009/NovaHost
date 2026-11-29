@@ -171,7 +171,7 @@ static void queue_response(conn_t *c, int code, const char *reason, const char *
     sb_t h;
     sb_init(&h, 512 + (head_only ? 0 : body_len));
     sb_printf(&h, "HTTP/1.1 %d %s\r\n", code, reason);
-    sb_puts(&h, "Server: NovaHost/" NOVAHOST_VERSION "\r\nConnection: close\r\nCache-Control: no-store\r\n");
+    sb_puts(&h, "Server: NovaHost/" NOVAHOST_VERSION "\r\nX-Organization: Nintendo\r\nConnection: close\r\nCache-Control: no-store\r\n");
     if (ctype) sb_printf(&h, "Content-Type: %s\r\n", ctype);
     sb_printf(&h, "Content-Length: %lu\r\n", (unsigned long)body_len);
     if (extra) sb_puts(&h, extra);
@@ -602,9 +602,15 @@ static void handle_request(conn_t *c) {
         return;
     }
 
-    // Portal cautivo: cualquier otro dominio se redirige al panel
+    // Pruebas de conexion (Nintendo Switch y otros): cualquier otro dominio
+    // recibe 200 con "X-Organization: Nintendo". Asi la consola da la red por
+    // valida y no intenta abrir un navegador de registro (portal cautivo).
     if (!host_is_local(host, host_len)) {
-        respond_redirect(c, "http://" AP_IP_STR "/", 302, head);
+        static const char ok_body[] =
+            "<!doctype html><html><head><title>Success</title></head><body>Success. "
+            "NovaHost: <a href=\"http://" AP_IP_STR "/\">http://" AP_IP_STR "/</a></body></html>";
+        queue_response(c, 200, "OK", "text/html", NULL,
+                       ok_body, sizeof(ok_body) - 1, head);
         return;
     }
 
