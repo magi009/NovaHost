@@ -152,8 +152,8 @@ static void run_command(char *cmd) {
         int n = sscanf(cmd + 9, "%32s %64s", ssid, pass);
         if (n >= 1) {
             g_cfg.wifi_mode = WIFI_MODE_STA;
-            strncpy(g_cfg.sta_ssid, ssid, sizeof(g_cfg.sta_ssid) - 1);
-            strncpy(g_cfg.sta_pass, pass, sizeof(g_cfg.sta_pass) - 1);
+            snprintf(g_cfg.sta_ssid, sizeof(g_cfg.sta_ssid), "%s", ssid);
+            snprintf(g_cfg.sta_pass, sizeof(g_cfg.sta_pass), "%s", pass);
             config_save();
             LOG("wifi: modo STA, red '%s' (reinicia para aplicar)", ssid);
         } else {
