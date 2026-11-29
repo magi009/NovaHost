@@ -19,13 +19,13 @@ void tcp_arg(struct tcp_pcb *p,void*a){carg=a;} void tcp_recv(struct tcp_pcb*p,t
 void tcp_err(struct tcp_pcb*p,tcp_err_fn f){} void tcp_poll(struct tcp_pcb*p,tcp_poll_fn f,u8_t i){} void tcp_setprio(struct tcp_pcb*p,u8_t x){}
 err_t tcp_close(struct tcp_pcb*p){closed=1;return ERR_OK;} void tcp_abort(struct tcp_pcb*p){aborted=1;}
 void tcp_recved(struct tcp_pcb*p,u16_t l){} err_t tcp_output(struct tcp_pcb*p){return ERR_OK;}
-static int chunk=3000;
+static int chunk=3000; static u16_t test_port=80;
 err_t tcp_write(struct tcp_pcb*p,const void*d,u16_t l,u8_t f){ if(l>p->snd_buf) return ERR_MEM; outb=realloc(outb,outn+l); memcpy(outb+outn,d,l); outn+=l; p->snd_buf-=l; p->snd_queuelen++; return ERR_OK;}
 u16_t pbuf_copy_partial(const struct pbuf*b,void*d,u16_t l,u16_t o){memcpy(d,(char*)b->payload+o,l);return l;}
 u8_t pbuf_free(struct pbuf*p){return 1;}
 char *ipaddr_ntoa_r(const ip_addr_t*a,char*b,int n){strcpy(b,"192.168.4.16");return b;}
 static void request(const char *req, int show){
-  memset(&cpcb,0,sizeof cpcb); cpcb.snd_buf=chunk; outn=0; closed=aborted=0;
+  memset(&cpcb,0,sizeof cpcb); cpcb.snd_buf=chunk; cpcb.local_port=test_port; outn=0; closed=aborted=0;
   acc(NULL,&cpcb,ERR_OK);
   struct pbuf p={0}; p.payload=(void*)req; p.tot_len=p.len=strlen(req);
   rcv(carg,&cpcb,&p,ERR_OK);
@@ -56,5 +56,10 @@ int main(){ FILE*f=fopen("test_disk.img","rb"); fread(fake_flash+2*1024*1024,1,2
   uint8_t s[512]; disk_read_bytes(0x30000,s,512); disk_write_bytes(0x30000,s,512);
   request("GET /kaihen/README.TXT HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n",0);
   fake_ms=5000; disk_task(); request("GET /kaihen/README.TXT HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n",0);
+  test_port=8080;
+  request("GET / HTTP/1.1\r\nHost: ejemplo.com:8080\r\n\r\n",0);
+  request("GET /README.TXT HTTP/1.1\r\nHost: 10.0.0.5:8080\r\n\r\n",0);
+  request("GET /no-existe.bin HTTP/1.1\r\nHost: ejemplo.com:8080\r\n\r\n",0);
+  test_port=80;
   chunk=200; request("GET /kaihen/seedsow.nro HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n",0);
 }

@@ -38,6 +38,7 @@ typedef struct {
     uint32_t cl, cl_off, remaining, gen;
     uint32_t sent_total;
     uint8_t idle;
+    uint16_t port;   // puerto local (80 u 8080)
 } conn_t;
 
 static conn_t conns[MAX_CONN];
@@ -611,7 +612,9 @@ static void handle_request(conn_t *c) {
     // Pruebas de conexion (Nintendo Switch y otros): cualquier otro dominio
     // recibe 200 con "X-Organization: Nintendo". Asi la consola da la red por
     // valida y no intenta abrir un navegador de registro (portal cautivo).
-    if (!host_is_local(host, host_len)) {
+    // En el puerto 8080 cualquier dominio recibe la web local (el DNS ya
+    // dirige todos los nombres a 192.168.4.1).
+    if (c->port != HTTP_PORT_ALT && !host_is_local(host, host_len)) {
         static const char ok_body[] =
             "<!doctype html><html><head><title>Success</title></head><body>Success. "
             "NovaHost: <a href=\"http://" AP_IP_STR "/\">http://" AP_IP_STR "/</a></body></html>";
@@ -645,11 +648,13 @@ static void handle_request(conn_t *c) {
     else if (is_api_files) rel = dpath + 10;
     if (rel && *rel != 0 && *rel != '/') rel = NULL;     // p. ej. "/kaihenX"
 
+    bool fallback = false;
     if (!is_panel && !rel) {
-        respond_text(c, 404, "Not Found", "No existe esa pagina.", head);
-        return;
+        // Cualquier otra ruta se busca dentro de /kaihen: /archivo.bin -> /kaihen/archivo.bin
+        rel = dpath;
+        fallback = true;
     }
-    if (rel && !is_api_files && *rel == 0) {   // "/kaihen" -> "/kaihen/"
+    if (rel && !fallback && !is_api_files && *rel == 0) {   // "/kaihen" -> "/kaihen/"
         respond_redirect(c, "/" SHARE_DIR "/", 301, head);
         return;
     }
@@ -680,7 +685,8 @@ static void handle_request(conn_t *c) {
 
     snprintf(fpath, sizeof(fpath), SHARE_DIR "/%s", relbuf);
     if (!fat_find(fpath, &ent)) {
-        respond_text(c, 404, "Not Found", "Archivo no encontrado en /" SHARE_DIR ".", head);
+        respond_text(c, 404, "Not Found", fallback ? "No existe esa pagina ni un archivo con ese nombre en /" SHARE_DIR "."
+                                                  : "Archivo no encontrado en /" SHARE_DIR ".", head);
         return;
     }
     if (ent.attr & FAT_ATTR_DIR) {
@@ -843,6 +849,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err) {
     memset(c, 0, sizeof(*c) - 0);
     c->pcb = newpcb;
     c->st = C_RECV;
+    c->port = newpcb->local_port;
     tcp_setprio(newpcb, TCP_PRIO_MIN);
     tcp_arg(newpcb, c);
     tcp_recv(newpcb, on_recv);

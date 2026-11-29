@@ -1,4 +1,4 @@
-# NovaHost v0.3.3 — Raspberry Pi Pico 2 W
+# NovaHost v0.3.4 — Raspberry Pi Pico 2 W
 
 Firmware nativo (C, Pico SDK 2.2.0) que convierte el **Pico 2 W** en un servidor local de archivos autónomo: crea su propia red Wi-Fi y comparte por HTTP los archivos que copies desde Windows por USB. No necesita PC, router, Internet, Thonny ni CircuitPython para funcionar.
 
@@ -9,7 +9,9 @@ Firmware nativo (C, Pico SDK 2.2.0) que convierte el **Pico 2 W** en un servidor
 | Wi-Fi (punto de acceso) | SSID **NovaKaiHEN**, contraseña **Nova2026**, WPA2, canal 1 |
 | IP / DHCP | Pico en **192.168.4.1**; entrega direcciones 192.168.4.16–23 |
 | DNS local | Responde 192.168.4.1 a cualquier nombre (`http://novahost/` también funciona) |
-| Prueba de conexión | Cualquier dominio externo recibe `200 OK` con `X-Organization: Nintendo`: la Switch da la red por buena sin abrir el navegador de registro (no hay Internet real) |
+| Cualquier dominio en el 8080 | `http://<cualquier-nombre>:8080/` abre la web local del Pico (el DNS envía todos los nombres a 192.168.4.1) |
+| Rutas sueltas | `/archivo` se busca como `/kaihen/archivo` |
+| Prueba de conexión | En el puerto 80, cualquier dominio externo recibe `200 OK` con `X-Organization: Nintendo`: la Switch da la red por buena sin abrir el navegador de registro (no hay Internet real) |
 | Unidad USB | Al conectarlo a Windows aparece la unidad **NOVAHOST** (FAT12, ~2 MB) con la carpeta **kaihen** |
 | Persistencia | Los archivos se guardan en los últimos 2 MB de la flash y sobreviven a apagados y reinicios |
 | Servidor HTTP | Puertos **80 y 8080** (`http://192.168.4.1/` y `http://192.168.4.1:8080/`). Panel web con archivos y espacio libre; descarga con soporte de `Range` |
@@ -28,9 +30,9 @@ Actualizar el firmware con un `.uf2` **no borra** los archivos de la unidad, sie
 
 ## Instalación
 
-1. Descarga `NovaHost_v0.3.3.uf2` desde **Actions → Build NovaHost UF2 → (ejecución) → Artifacts → NovaHost_v0.3.3**.
+1. Descarga `NovaHost_v0.3.4.uf2` desde **Actions → Build NovaHost UF2 → (ejecución) → Artifacts → NovaHost_v0.3.4**.
 2. Desconecta el Pico, mantén pulsado **BOOTSEL** y conéctalo por USB; suelta el botón.
-3. Copia `NovaHost_v0.3.3.uf2` a la unidad **RP2350**. El Pico se reinicia solo.
+3. Copia `NovaHost_v0.3.4.uf2` a la unidad **RP2350**. El Pico se reinicia solo.
 
 En el primer arranque, si la zona de datos está vacía, NovaHost la formatea y crea `kaihen`.
 
@@ -92,7 +94,7 @@ GitHub Actions compila en cada push y en cada pull request:
 1. Pruebas en PC (`tests/host/run.sh`): formateador FAT12, lector FAT con nombres largos/Unicode/archivos fragmentados y el servidor HTTP con lwIP simulado.
 2. Compilación con Pico SDK **2.2.0**, `PICO_BOARD=pico2_w`, ARM GCC, CMake y Ninja.
 3. Comprobación de que el firmware no invade la zona de datos.
-4. Artefacto `NovaHost_v0.3.3` con `NovaHost_v0.3.3.uf2`, `.elf` y `SHA256SUMS.txt`.
+4. Artefacto `NovaHost_v0.3.4` con `NovaHost_v0.3.4.uf2`, `.elf` y `SHA256SUMS.txt`.
 
 Compilación local:
 

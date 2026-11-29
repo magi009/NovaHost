@@ -18,7 +18,7 @@ static tusb_desc_device_t const desc_device = {
     .bMaxPacketSize0    = CFG_TUD_ENDPOINT0_SIZE,
     .idVendor           = USB_VID,
     .idProduct          = USB_PID,
-    .bcdDevice          = 0x0033,
+    .bcdDevice          = 0x0034,
     .iManufacturer      = 0x01,
     .iProduct           = 0x02,
     .iSerialNumber      = 0x03,
@@ -65,7 +65,7 @@ enum {
 static char const *string_desc_arr[] = {
     (const char[]){ 0x09, 0x04 },  // 0: ingles (0x0409)
     "NovaHost",                    // 1: fabricante
-    "NovaHost v0.3.3 (Pico 2 W)",    // 2: producto
+    "NovaHost v0.3.4 (Pico 2 W)",    // 2: producto
     NULL,                          // 3: numero de serie (ID unico de la placa)
     "NovaHost Registros",          // 4: CDC
     "NovaHost Unidad",             // 5: MSC
