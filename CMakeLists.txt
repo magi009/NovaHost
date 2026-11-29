@@ -24,6 +24,8 @@ add_executable(novahost
     src/usb_descriptors.c
     src/http_server.c
     src/net_diag.c
+    src/uploader.c
+    src/bootsel.c
     third_party/dhcpserver/dhcpserver.c
     third_party/dnsserver/dnsserver.c
 )
@@ -43,7 +45,8 @@ target_link_libraries(novahost
     pico_unique_id
     pico_bootrom
     hardware_flash
-    hardware_watchdog
+ hardware_watchdog
+    hardware_sync
 )
 
 # Los registros salen por el CDC propio (ver src/log.c), no por stdio_usb/uart del SDK
@@ -51,7 +54,7 @@ pico_enable_stdio_usb(novahost 0)
 pico_enable_stdio_uart(novahost 0)
 
 pico_set_program_name(novahost "NovaHost")
-pico_set_program_version(novahost "0.3.4")
+pico_set_program_version(novahost "0.4.0")
 pico_set_program_description(novahost "Servidor local de archivos Wi-Fi + unidad USB")
 
 pico_add_extra_outputs(novahost)

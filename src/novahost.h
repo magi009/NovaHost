@@ -61,6 +61,16 @@ bool http_server_init(void);
 uint32_t http_active_connections(void);
 uint32_t http_total_requests(void);
 
+// ---------------- uploader.c (cliente HTTP de envio) ----------------
+void uploader_start(void);
+bool uploader_busy(void);
+void uploader_task(void);
+void uploader_set_target(const char *ip, uint16_t port);
+void uploader_print_target(void);
+
+// ---------------- bootsel.c ----------------
+void bootsel_task(void);
+
 // ---------------- main.c ----------------
 void novahost_print_status(void);
 void novahost_print_listing(void);

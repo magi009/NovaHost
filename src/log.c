@@ -89,6 +89,8 @@ static void print_help(void) {
            "  status      estado del sistema\n"
            "  ls          lista la carpeta /" SHARE_DIR "\n"
            "  sync        graba en flash la cache pendiente\n"
+           "  enviar      envia los archivos de /" SHARE_DIR " al host destino\n"
+           "  host IP P   fija el host destino y su puerto (ej: host 192.168.4.16 8080)\n"
            "  reboot      reinicia el Pico\n"
            "  bootsel     reinicia en modo BOOTSEL (para actualizar firmware)\n"
            "  format SI   BORRA la unidad y crea /" SHARE_DIR " vacia\n\n");
@@ -103,6 +105,13 @@ static void run_command(char *cmd) {
         novahost_print_status();
     } else if (!strcmp(cmd, "ls")) {
         novahost_print_listing();
+    } else if (!strcmp(cmd, "enviar") || !strcmp(cmd, "send")) {
+        uploader_start();
+    } else if (!strncmp(cmd, "host", 4) && (cmd[4] == ' ' || cmd[4] == 0)) {
+        char ip[40]; int port = 0;
+        int n = sscanf(cmd + 4, "%39s %d", ip, &port);
+        if (n >= 1) uploader_set_target(ip, (uint16_t)port);
+        else printf("uso: host <ip> [puerto]   (ej: host 192.168.4.16 8080)\n");
     } else if (!strcmp(cmd, "sync")) {
         disk_sync();
         LOG("cache grabada en flash");

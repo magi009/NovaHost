@@ -52,6 +52,7 @@ void novahost_print_status(void) {
     if (fat_mounted()) {
         printf("  espacio         : %lu KB libres de %lu KB\n", (unsigned long)(fat_free_bytes() / 1024), (unsigned long)(fat_total_bytes() / 1024));
     }
+    uploader_print_target();
     printf("  bloques grabados: %lu\n", (unsigned long)disk_flash_writes());
     printf("  HTTP            : %lu peticiones, %lu conexiones activas\n\n", (unsigned long)http_total_requests(), (unsigned long)http_active_connections());
 }
@@ -125,6 +126,8 @@ int main(void) {
         tud_task();
         if (wifi_ok) cyw43_arch_poll();
         disk_task();
+        bootsel_task();
+        uploader_task();
         log_task();
         watchdog_update();
 

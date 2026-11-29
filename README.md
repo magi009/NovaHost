@@ -1,4 +1,4 @@
-# NovaHost v0.3.4 — Raspberry Pi Pico 2 W
+# NovaHost v0.4.0 — Raspberry Pi Pico 2 W
 
 Firmware nativo (C, Pico SDK 2.2.0) que convierte el **Pico 2 W** en un servidor local de archivos autónomo: crea su propia red Wi-Fi y comparte por HTTP los archivos que copies desde Windows por USB. No necesita PC, router, Internet, Thonny ni CircuitPython para funcionar.
 
@@ -15,6 +15,7 @@ Firmware nativo (C, Pico SDK 2.2.0) que convierte el **Pico 2 W** en un servidor
 | Unidad USB | Al conectarlo a Windows aparece la unidad **NOVAHOST** (FAT12, ~2 MB) con la carpeta **kaihen** |
 | Persistencia | Los archivos se guardan en los últimos 2 MB de la flash y sobreviven a apagados y reinicios |
 | Servidor HTTP | Puertos **80 y 8080** (`http://192.168.4.1/` y `http://192.168.4.1:8080/`). Panel web con archivos y espacio libre; descarga con soporte de `Range` |
+| Enviar al PC | Una **pulsación corta** de BOOTSEL (o el botón del panel, o `http://192.168.4.1:8080/api/send`) envía los archivos de `kaihen` al PC por HTTP POST al puerto 8080 |
 | Diagnóstico | Puerto serie USB con registros y consola; muestra peticiones HTTP (con dominio), consultas DNS e intentos de conexión a otros puertos |
 | Arranque | Automático al recibir alimentación; watchdog de 8 s |
 
@@ -30,9 +31,9 @@ Actualizar el firmware con un `.uf2` **no borra** los archivos de la unidad, sie
 
 ## Instalación
 
-1. Descarga `NovaHost_v0.3.4.uf2` desde **Actions → Build NovaHost UF2 → (ejecución) → Artifacts → NovaHost_v0.3.4**.
+1. Descarga `NovaHost_v0.4.0.uf2` desde **Actions → Build NovaHost UF2 → (ejecución) → Artifacts → NovaHost_v0.4.0**.
 2. Desconecta el Pico, mantén pulsado **BOOTSEL** y conéctalo por USB; suelta el botón.
-3. Copia `NovaHost_v0.3.4.uf2` a la unidad **RP2350**. El Pico se reinicia solo.
+3. Copia `NovaHost_v0.4.0.uf2` a la unidad **RP2350**. El Pico se reinicia solo.
 
 En el primer arranque, si la zona de datos está vacía, NovaHost la formatea y crea `kaihen`.
 
@@ -58,6 +59,23 @@ Tus archivos (≈ 376 KB descomprimidos) caben de sobra: hay ≈ 2 MB útiles.
 | `/api/status` | Estado en JSON |
 | `/api/files` | Lista de `kaihen` en JSON (`/api/files/<carpeta>` para subcarpetas) |
 
+### Enviar los archivos al PC (BOOTSEL)
+
+El Pico puede **mandar** los archivos de `kaihen` a tu PC, además de dejar que el PC los descargue.
+
+1. Conecta el PC a la red **NovaKaiHEN**. El Pico le asigna la IP 192.168.4.16 (el primer equipo que se conecta).
+2. En el PC, ejecuta el receptor incluido (`tools/receptor.ps1`) en PowerShell:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File receptor.ps1
+   ```
+   Queda a la escucha en el puerto 8080 y guarda lo que llegue en la subcarpeta `recibidos`.
+3. En el Pico, **pulsa BOOTSEL una vez** (pulsación corta). También sirve el botón «Enviar archivos ahora» del panel web, o abrir `http://192.168.4.1:8080/api/send`.
+
+El Pico envía cada archivo de la raíz de `kaihen` con un `POST /<nombre>` al puerto 8080 del PC. Puedes ver el progreso en el puerto serie (`ENVIO -> ...`).
+
+- **Destino por defecto:** 192.168.4.16:8080 (el primer equipo conectado). Para cambiarlo, en la consola serie: `host 192.168.4.17 8080`.
+- **No afecta a BOOTSEL para instalar firmware:** instalar un UF2 es *mantener presionado* BOOTSEL al conectar o reiniciar, y de eso se encarga la ROM del chip antes de que arranque este firmware. El envío solo responde a una pulsación corta con el Pico ya en marcha; si lo dejas presionado, no hace nada.
+
 ### Funcionamiento sin PC
 Alimenta el Pico con cualquier cargador USB o batería: arranca solo y sirve los archivos por Wi-Fi.
 
@@ -82,6 +100,8 @@ En Windows aparece también un puerto COM ("NovaHost Registros"). Ábrelo con cu
 | `ls` | Lista `kaihen` |
 | `sync` | Graba la caché pendiente |
 | `reboot` | Reinicia |
+| `enviar` | Envía los archivos de `kaihen` al host destino |
+| `host IP [puerto]` | Fija el PC destino del envío (ej. `host 192.168.4.16 8080`) |
 | `bootsel` | Reinicia en modo BOOTSEL para actualizar el firmware sin pulsar el botón |
 | `format SI` | **Borra todo** y recrea la unidad con `kaihen` vacía |
 
@@ -94,7 +114,7 @@ GitHub Actions compila en cada push y en cada pull request:
 1. Pruebas en PC (`tests/host/run.sh`): formateador FAT12, lector FAT con nombres largos/Unicode/archivos fragmentados y el servidor HTTP con lwIP simulado.
 2. Compilación con Pico SDK **2.2.0**, `PICO_BOARD=pico2_w`, ARM GCC, CMake y Ninja.
 3. Comprobación de que el firmware no invade la zona de datos.
-4. Artefacto `NovaHost_v0.3.4` con `NovaHost_v0.3.4.uf2`, `.elf` y `SHA256SUMS.txt`.
+4. Artefacto `NovaHost_v0.4.0` con `NovaHost_v0.4.0.uf2`, `.elf` y `SHA256SUMS.txt`.
 
 Compilación local:
 
@@ -113,9 +133,13 @@ src/flash_disk.c      dispositivo de bloques en flash + caché 4 KB + formateo F
 src/fat_ro.c          lector FAT12/16 de solo lectura (nombres largos)
 src/usb_msc.c         callbacks TinyUSB MSC
 src/usb_descriptors.c dispositivo USB compuesto CDC + MSC
-src/http_server.c     servidor HTTP (lwIP raw)
+src/http_server.c     servidor HTTP (lwIP raw), puertos 80 y 8080
+src/uploader.c        cliente HTTP que envia /kaihen al PC
+src/bootsel.c         lectura del boton BOOTSEL en marcha
+src/net_diag.c        diagnostico de red por USB serie
 src/log.c             registros por CDC + consola
 third_party/          servidores DHCP (MicroPython, MIT) y DNS (Raspberry Pi, BSD-3) de pico-examples
+tools/receptor.ps1    receptor de archivos para Windows
 tests/host/           pruebas en PC
 ```
 

@@ -8,6 +8,7 @@ uint8_t fake_flash[4u*1024*1024]; uint32_t fake_ms;
 void flash_range_erase(uint32_t off, size_t n){ memset(fake_flash+off,0xFF,n); }
 void flash_range_program(uint32_t off, const uint8_t *d, size_t n){ for(size_t i=0;i<n;i++) fake_flash[off+i]&=d[i]; }
 bool usb_msc_mounted(void){return true;} int novahost_wifi_clients(void){return 2;} void novahost_activity(void){}
+void uploader_start(void){ printf("[uploader_start llamado]\n"); }
 static tcp_accept_fn acc; static tcp_recv_fn rcv; static tcp_sent_fn snt; static void *carg; static int closed, aborted;
 static struct tcp_pcb lpcb, cpcb; static char *outb; static size_t outn;
 struct tcp_pcb *tcp_new_ip_type(u8_t t){return &lpcb;}
@@ -48,6 +49,7 @@ int main(){ FILE*f=fopen("test_disk.img","rb"); fread(fake_flash+2*1024*1024,1,2
   request("GET /kaihen/sub%20folder HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n",1);
   request("GET /api/files HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n",1);
   request("GET /api/status HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n",1);
+  request("GET /api/send HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n",1);
   request("GET /generate_204 HTTP/1.1\r\nHost: connectivitycheck.gstatic.com\r\n\r\n",1);
   request("GET /kaihen/../x HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n",0);
   request("GET /nada HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n",0);

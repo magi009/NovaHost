@@ -323,6 +323,10 @@ static void panel_header(sb_t *b) {
               novahost_wifi_clients(),
               usb_msc_mounted() ? "<span class=ok>unidad conectada al PC</span>" : "sin PC",
               (unsigned long)(up / 3600), (unsigned long)(up / 60 % 60), (unsigned long)(up % 60));
+    sb_puts(b, "<div class=card><b>Enviar al host</b><br>"
+               "<a href=\"/api/send\" style=\"display:inline-block;background:#4f8cff;color:#fff;"
+               "padding:8px 16px;border-radius:8px;margin-top:4px\">Enviar archivos ahora</a>"
+               " <span class=f>(tambien con una pulsacion corta de BOOTSEL)</span></div>");
 }
 
 static void panel_storage(sb_t *b) {
@@ -637,6 +641,13 @@ static void handle_request(conn_t *c) {
     }
     if (!strcmp(dpath, "/api/status")) {
         respond_status_json(c, head);
+        return;
+    }
+    if (!strcmp(dpath, "/api/send") || !strcmp(dpath, "/enviar")) {
+        uploader_start();
+        static const char body[] = "{\"ok\":true,\"msg\":\"envio iniciado\"}";
+        queue_response(c, 200, "OK", "application/json", "Access-Control-Allow-Origin: *\r\n",
+                       body, sizeof(body) - 1, head);
         return;
     }
 

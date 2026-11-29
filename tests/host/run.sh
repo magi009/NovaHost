@@ -23,7 +23,7 @@ done < expected.txt
 
 gcc $CFLAGS -I "$LWIP_INC" -o test_http "$HERE/test_http.c" "$SRC/http_server.c" "$SRC/flash_disk.c" "$SRC/fat_ro.c"
 ./test_http > http.txt 2>&1
-grep -c "closed=1 aborted=0" http.txt | grep -qx 21
+grep -c "closed=1 aborted=0" http.txt | grep -qx 22
 grep -q "body sum=2f387edd" http.txt      # Lullaby demo payload.bin completo
 grep -q "body sum=b2575143" http.txt      # kaiHEN_big.bin completo
 grep -q "body sum=be260500" http.txt      # seedsow.nro con ventana TCP pequena
@@ -35,4 +35,7 @@ grep -A4 "Host: ejemplo.com:8080" http.txt | head -3 >/dev/null
 grep -A1 "^---- GET / HTTP/1.1 => " http.txt | grep -c "200 OK" | grep -qx 2   # panel en 80 y en 8080 con dominio externo
 grep -A1 "^---- GET /README.TXT" http.txt | grep -q "200 OK"           # /archivo -> /kaihen/archivo
 grep -A1 "^---- GET /no-existe.bin" http.txt | grep -q "404"
+grep -q "uploader_start llamado" http.txt    # /api/send dispara el envio
+grep -A15 "GET /api/send" http.txt | grep -q "envio iniciado"
+cp http.txt /tmp/run_http.txt
 echo "OK: todas las pruebas en PC pasaron"
