@@ -42,7 +42,7 @@ static ip_addr_t target_ip;
 static uint16_t target_port;
 
 static struct tcp_pcb *pcb;
-static char header[256];
+static char header[512];
 static uint32_t hdr_len, hdr_pos;
 static uint32_t body_cl, body_off, body_rem, body_size;
 static uint8_t tmp[UP_TMP];
@@ -148,7 +148,7 @@ static void begin_attempt(void);
 // Marca el archivo actual como fallido y, si quedan reintentos, lo repite.
 static void file_failed(const char *why) {
     close_pcb();
-    snprintf(last_error, sizeof(last_error), "%s: %s", files[file_idx].name, why);
+    snprintf(last_error, sizeof(last_error), "%.40s: %s", files[file_idx].name, why);
     if (attempt < g_cfg.retries) {
         attempt++;
         LOG("ENVIO reintento %d/%d de '%s' (%s)", attempt, g_cfg.retries, files[file_idx].name, why);
@@ -199,7 +199,7 @@ static err_t on_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t err)
         if (sp) code = atoi(sp + 1);
         resp_seen = true;
         resp_2xx = (code >= 200 && code < 300);
-        if (!resp_2xx) snprintf(last_error, sizeof(last_error), "%s: HTTP %d", files[file_idx].name, code);
+        if (!resp_2xx) snprintf(last_error, sizeof(last_error), "%.50s: HTTP %d", files[file_idx].name, code);
     }
     tcp_recved(tpcb, p->tot_len);
     pbuf_free(p);
@@ -274,7 +274,7 @@ static err_t on_connected(void *arg, struct tcp_pcb *tpcb, err_t err) {
         state = UP_BODY;
     } else {
         // Ruta a partir de g_cfg.http_path: %s->nombre; termina en '/'->+nombre; si no, tal cual
-        char path[160];
+        char path[224];
         if (strstr(g_cfg.http_path, "%s")) {
             snprintf(path, sizeof(path), g_cfg.http_path, f->name);
         } else {
