@@ -65,6 +65,26 @@ jobs:
           test "$used" -gt 0
           test "$used" -lt 2097152
 
+      - name: Validar UF2 (familia RP2350 ARM, rango de flash)
+        run: |
+          python3 - build/novahost.uf2 <<'EOF'
+          import struct, sys
+          d = open(sys.argv[1], 'rb').read()
+          assert len(d) % 512 == 0 and len(d) > 0, "tamano UF2 invalido"
+          fams, lo, hi = set(), 1 << 32, 0
+          for i in range(len(d) // 512):
+              m0, m1, flags, addr, size, bn, nb, fam = struct.unpack('<8I', d[i*512:i*512+32])
+              assert m0 == 0x0A324655 and m1 == 0x9E5D5157, "cabecera UF2 incorrecta"
+              assert struct.unpack('<I', d[i*512+508:i*512+512])[0] == 0x0AB16F30, "fin de bloque UF2 incorrecto"
+              fams.add(fam)
+              if fam != 0xE48BFF57:   # bloques ABSOLUTE (p. ej. errata RP2350-E10) no cuentan
+                  lo, hi = min(lo, addr), max(hi, addr + size)
+          print("bloques:", len(d) // 512, "familias:", [hex(f) for f in fams], "rango: 0x%08x-0x%08x" % (lo, hi))
+          assert 0xE48BFF59 in fams, "no es un UF2 para RP2350 ARM (Pico 2 W)"
+          assert lo >= 0x10000000 and hi <= 0x10200000, "el UF2 escribe fuera de los primeros 2 MB"
+          print("UF2 valido")
+          EOF
+
       - name: Preparar entregables
         run: |
           mkdir -p dist
