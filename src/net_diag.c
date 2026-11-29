@@ -68,10 +68,10 @@ int novahost_ip4_input_hook(struct pbuf *p, struct netif *inp) {
     if (proto == 6 && p->len >= ihl + 14) {                 // TCP
         uint8_t flags = l4[13];
         bool syn = (flags & 0x02) && !(flags & 0x10);
-        if (syn && dport != 80) {
+        if (syn && dport != 80 && dport != 8080) {
             uint32_t key = fnv1a(&dport, 2, fnv1a(ip + 12, 4, 0x54435000u));
             if (first_time(key)) {
-                LOG("RED %s intenta conectar por TCP al puerto %u (NovaHost solo escucha en el 80)", src, dport);
+                LOG("RED %s intenta conectar por TCP al puerto %u (NovaHost solo escucha en 80 y 8080)", src, dport);
             }
         }
     } else if (proto == 17) {                               // UDP

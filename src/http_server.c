@@ -19,6 +19,7 @@
 #include "log.h"
 
 #define HTTP_PORT     80
+#define HTTP_PORT_ALT 8080
 #define MAX_CONN      6
 #define REQ_MAX       1536
 #define PAGE_MAX      (48 * 1024)
@@ -41,6 +42,7 @@ typedef struct {
 
 static conn_t conns[MAX_CONN];
 static struct tcp_pcb *listen_pcb;
+static struct tcp_pcb *listen_pcb_alt;
 static uint32_t total_requests;
 static uint8_t tmpbuf[TCP_MSS];
 static fat_entry_t ent;            // un solo hilo: entradas compartidas
@@ -316,7 +318,7 @@ static void panel_header(sb_t *b) {
     sb_puts(b, PANEL_CSS);
     sb_puts(b, "</style></head><body><h1>NovaHost <small>v" NOVAHOST_VERSION " &middot; Pico 2 W</small></h1>");
     sb_printf(b, "<div class=card>Red <b>" WIFI_SSID "</b> &middot; IP <b>" AP_IP_STR "</b> &middot; "
-                 "Clientes Wi-Fi: <b>%d</b><br>USB: %s &middot; Activo: %luh %02lum %02lus</div>",
+                 "Clientes Wi-Fi: <b>%d</b><br>Direcciones: http://" AP_IP_STR "/ y http://" AP_IP_STR ":8080/<br>USB: %s &middot; Activo: %luh %02lum %02lus</div>",
               novahost_wifi_clients(),
               usb_msc_mounted() ? "<span class=ok>unidad conectada al PC</span>" : "sin PC",
               (unsigned long)(up / 3600), (unsigned long)(up / 60 % 60), (unsigned long)(up % 60));
@@ -850,13 +852,19 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err) {
     return ERR_OK;
 }
 
-bool http_server_init(void) {
+static struct tcp_pcb *listen_on(uint16_t port) {
     struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_ANY);
-    if (!pcb) return false;
-    if (tcp_bind(pcb, IP_ANY_TYPE, HTTP_PORT) != ERR_OK) { tcp_close(pcb); return false; }
-    listen_pcb = tcp_listen_with_backlog(pcb, 4);
-    if (!listen_pcb) { tcp_close(pcb); return false; }
-    tcp_accept(listen_pcb, on_accept);
-    LOG("HTTP: servidor escuchando en http://" AP_IP_STR ":%d/", HTTP_PORT);
-    return true;
+    if (!pcb) return NULL;
+    if (tcp_bind(pcb, IP_ANY_TYPE, port) != ERR_OK) { tcp_close(pcb); return NULL; }
+    struct tcp_pcb *l = tcp_listen_with_backlog(pcb, 4);
+    if (!l) { tcp_close(pcb); return NULL; }
+    tcp_accept(l, on_accept);
+    LOG("HTTP: servidor escuchando en http://" AP_IP_STR ":%u/", port);
+    return l;
+}
+
+bool http_server_init(void) {
+    listen_pcb = listen_on(HTTP_PORT);
+    listen_pcb_alt = listen_on(HTTP_PORT_ALT);
+    return listen_pcb != NULL || listen_pcb_alt != NULL;
 }

@@ -39,7 +39,7 @@ void tud_msc_inquiry_cb(uint8_t lun, uint8_t vendor_id[8], uint8_t product_id[16
     (void)lun;
     const char vid[] = "NovaHost";
     const char pid[] = "KaiHEN Storage";
-    const char rev[] = "0.32";
+    const char rev[] = "0.33";
     memset(vendor_id, ' ', 8);
     memset(product_id, ' ', 16);
     memset(product_rev, ' ', 4);
