@@ -2,7 +2,7 @@
 // o el PC) por su IP y puerto. Se dispara con BOOTSEL, el panel web o 'enviar'.
 // Cooperativo (lwIP raw, NO_SYS): no bloquea el bucle principal.
 //
-// Robustez (v0.4.2):
+// Robustez (v0.4.2); recorre subcarpetas de forma recursiva (v0.4.3):
 //  - modo http: la transferencia solo es correcta si el receptor responde 2xx
 //  - modo crudo: correcta si se envian todos los bytes y la conexion cierra bien
 //  - timeout por archivo y reintentos limitados (configurables)
@@ -20,6 +20,7 @@
 
 #define UP_MAX_FILES   64
 #define UP_NAME_MAX    128
+#define UP_MAX_DEPTH   8      // profundidad maxima de subcarpetas que se recorre
 #define UP_TMP         TCP_MSS
 
 typedef struct {
@@ -321,21 +322,53 @@ void uploader_start(void) {
     grand_total = 0;
     fat_entry_t e;
     if (!fat_find(SHARE_DIR, &e) || !(e.attr & FAT_ATTR_DIR)) { LOG("ENVIO: no existe /" SHARE_DIR); return; }
-    fat_dir_t d;
-    fat_dir_open(&d, e.cluster);
-    while (fat_dir_next(&d, &e) == 1 && file_count < UP_MAX_FILES) {
-        if (e.attr & FAT_ATTR_DIR) continue;
-        if (e.attr & 0x02) continue;
+
+    // Recorrido en profundidad de /SHARE_DIR y todas sus subcarpetas, con una
+    // pila explicita (no la pila del nucleo, que es pequena). Cada archivo se
+    // guarda con su ruta relativa, p. ej. "subcarpeta/archivo.bin", de modo
+    // que el inyector conserva la estructura de carpetas al enviar.
+    fat_dir_t stack[UP_MAX_DEPTH];
+    uint16_t  base_len[UP_MAX_DEPTH];
+    char      prefix[UP_NAME_MAX];
+    int depth = 0, plen = 0, skipped = 0;
+    prefix[0] = 0;
+    base_len[0] = 0;
+    fat_dir_open(&stack[0], e.cluster);
+
+    while (depth >= 0 && file_count < UP_MAX_FILES) {
+        int r = fat_dir_next(&stack[depth], &e);
+        if (r != 1) {                       // fin de este directorio: subir un nivel
+            plen = base_len[depth];
+            prefix[plen] = 0;
+            depth--;
+            continue;
+        }
         size_t nl = strlen(e.name);
-        if (nl >= UP_NAME_MAX) nl = UP_NAME_MAX - 1;
-        memcpy(files[file_count].name, e.name, nl);
-        files[file_count].name[nl] = 0;
+        if (e.attr & FAT_ATTR_DIR) {
+            if (e.attr & 0x06) continue;    // oculta o de sistema: no entrar
+            if (depth + 1 >= UP_MAX_DEPTH) { skipped++; continue; }   // demasiado profundo
+            if (plen + (int)nl + 1 >= (int)sizeof(prefix)) { skipped++; continue; }
+            depth++;
+            base_len[depth] = plen;
+            memcpy(prefix + plen, e.name, nl);
+            plen += nl;
+            prefix[plen++] = '/';
+            prefix[plen] = 0;
+            fat_dir_open(&stack[depth], e.cluster);
+            continue;
+        }
+        if (e.attr & 0x02) continue;        // archivo oculto
+        if (plen + (int)nl >= UP_NAME_MAX) { skipped++; continue; }   // ruta demasiado larga
+        memcpy(files[file_count].name, prefix, plen);
+        memcpy(files[file_count].name + plen, e.name, nl);
+        files[file_count].name[plen + nl] = 0;
         files[file_count].cluster = e.cluster;
         files[file_count].size = e.size;
         grand_total += e.size;
         file_count++;
     }
     if (file_count == 0) { LOG("ENVIO: /" SHARE_DIR " esta vacia"); return; }
+    if (skipped) LOG("ENVIO: %d elemento(s) omitidos (ruta larga o mas de %d niveles)", skipped, UP_MAX_DEPTH);
 
     file_idx = 0;
     attempt = 0;

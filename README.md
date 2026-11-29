@@ -1,4 +1,4 @@
-# NovaHost v0.4.2 — Raspberry Pi Pico 2 W
+# NovaHost v0.4.3 — Raspberry Pi Pico 2 W
 
 Firmware nativo (C, Pico SDK 2.2.0) que convierte el **Pico 2 W** en un servidor local de archivos autónomo: crea su propia red Wi-Fi y comparte por HTTP los archivos que copies desde Windows por USB. No necesita PC, router, Internet, Thonny ni CircuitPython para funcionar.
 
@@ -33,9 +33,9 @@ Actualizar el firmware con un `.uf2` **no borra** los archivos de la unidad, sie
 
 ## Instalación
 
-1. Descarga `NovaHost_v0.4.2.uf2` desde **Actions → Build NovaHost UF2 → (ejecución) → Artifacts → NovaHost_v0.4.2**.
+1. Descarga `NovaHost_v0.4.3.uf2` desde **Actions → Build NovaHost UF2 → (ejecución) → Artifacts → NovaHost_v0.4.3**.
 2. Desconecta el Pico, mantén pulsado **BOOTSEL** y conéctalo por USB; suelta el botón.
-3. Copia `NovaHost_v0.4.2.uf2` a la unidad **RP2350**. El Pico se reinicia solo.
+3. Copia `NovaHost_v0.4.3.uf2` a la unidad **RP2350**. El Pico se reinicia solo.
 
 En el primer arranque, si la zona de datos está vacía, NovaHost la formatea y crea `kaihen`.
 
@@ -118,7 +118,7 @@ GitHub Actions compila en cada push y en cada pull request:
 1. Pruebas en PC (`tests/host/run.sh`): formateador FAT12, lector FAT con nombres largos/Unicode/archivos fragmentados y el servidor HTTP con lwIP simulado.
 2. Compilación con Pico SDK **2.2.0**, `PICO_BOARD=pico2_w`, ARM GCC, CMake y Ninja.
 3. Comprobación de que el firmware no invade la zona de datos.
-4. Artefacto `NovaHost_v0.4.2` con `NovaHost_v0.4.2.uf2`, `.elf` y `SHA256SUMS.txt`.
+4. Artefacto `NovaHost_v0.4.3` con `NovaHost_v0.4.3.uf2`, `.elf` y `SHA256SUMS.txt`.
 
 Compilación local:
 
@@ -147,12 +147,13 @@ tools/receptor.ps1    receptor de archivos para Windows
 tests/host/           pruebas en PC (FAT, HTTP y envio)
 ```
 
-## Robustez del envío (v0.4.2)
+## Robustez del envío (v0.4.3)
 
 - **Validación HTTP:** en modo `http`, un archivo solo cuenta como enviado si el receptor responde un código 2xx. En modo `crudo`, cuenta si se enviaron todos los bytes y la conexión cerró bien.
 - **Timeout y reintentos:** por archivo, configurables (`timeout`, `reintentos`), con registro de cada intento.
 - **Cancelación y progreso:** botón «Cancelar» en el panel y barra de progreso que se actualiza en vivo.
 - **Destino explícito:** se puede fijar la IP del receptor (no solo el último cliente) y queda guardada.
+- **Carpetas (v0.4.3):** el envío recorre `/kaihen` y todas sus subcarpetas (hasta 8 niveles). Cada archivo se envía con su ruta relativa, p. ej. `sub carpeta/archivo.bin`, conservando la estructura.
 
 ## Compatibilidad
 

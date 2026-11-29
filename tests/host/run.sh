@@ -45,9 +45,10 @@ gcc -D_GNU_SOURCE -DNOVAHOST_HOST_TEST -g -fsanitize=address,undefined -Wall -Wn
 cat up.txt
 grep -q "destino=192.168.4.10:8080" up.txt           # destino automatico = cliente conectado
 grep -q "tiene_POST=0" up.txt                         # modo crudo: sin cabeceras HTTP
-grep -q "bytes_crudos=382656" up.txt                  # suma exacta de los 6 archivos
-grep -q "conexiones=6 tiene_POST=1 ok=6 fail=0" up.txt  # modo http: 2xx = exito
-grep -q "http500 ok=0 fail=6" up.txt                   # http 500 = fallo, no exito
+grep -q "bytes_crudos=460656" up.txt                  # 6 archivos raiz (382656) + 40 de la subcarpeta (78000)
+grep -q "conexiones=46 tiene_POST=1 ok=46 fail=0" up.txt  # modo http: recorre carpetas, 2xx = exito
+grep -q "tiene_subcarpeta=1" up.txt                    # la recursion incluyo archivos de /kaihen/sub folder
+grep -q "http500 ok=0 fail=46" up.txt                  # http 500 = fallo, no exito
 grep -q "cancel_busy=0" up.txt                         # cancelar detiene el envio
 grep -q "destino_manual=192.168.4.99" up.txt          # destino manual
 

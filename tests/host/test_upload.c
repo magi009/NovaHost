@@ -63,6 +63,8 @@ int main(){
     if(recv_cb) recv_cb(carg,&cpcb,NULL,ERR_OK);
     uploader_task(); }
   printf("conexiones=%d tiene_POST=%d ok=%d fail=%d\n", conn_count, sent_buf&&memmem(sent_buf,sent_len,"POST ",5)!=NULL, uploader_ok_count(), uploader_fail_count());
+  // la recursion debe haber incluido archivos de la subcarpeta: su ruta POST lleva "sub folder/"
+  printf("tiene_subcarpeta=%d\n", sent_buf && memmem(sent_buf,sent_len,"sub folder/",11)!=NULL);
 
   // modo http con respuesta de error 500: debe fallar (no contar como exito)
   printf("== modo http error 500 ==\n"); g_cfg.retries=0;
