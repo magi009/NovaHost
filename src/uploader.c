@@ -219,8 +219,10 @@ void uploader_start(void) {
     while (fat_dir_next(&d, &e) == 1 && file_count < UP_MAX_FILES) {
         if (e.attr & FAT_ATTR_DIR) continue;
         if (e.attr & 0x02) continue;   // ocultos
-        strncpy(files[file_count].name, e.name, UP_NAME_MAX - 1);
-        files[file_count].name[UP_NAME_MAX - 1] = 0;
+        size_t nl = strlen(e.name);
+        if (nl >= UP_NAME_MAX) nl = UP_NAME_MAX - 1;
+        memcpy(files[file_count].name, e.name, nl);
+        files[file_count].name[nl] = 0;
         files[file_count].cluster = e.cluster;
         files[file_count].size = e.size;
         file_count++;
