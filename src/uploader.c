@@ -31,6 +31,7 @@ static up_state_t state;
 static ip_addr_t target_ip;
 static uint16_t target_port = 8080;
 static bool target_set;
+static bool raw_mode = true;   // por defecto: enviar solo los bytes (payload)
 
 static struct tcp_pcb *pcb;
 static char header[256];
@@ -55,14 +56,23 @@ void uploader_set_target(const char *ip, uint16_t port) {
 }
 
 void uploader_print_target(void) {
-    if (target_set) printf("  host destino    : %s:%u\n", ipaddr_ntoa(&target_ip), target_port);
-    else printf("  host destino    : auto (primer cliente, puerto %u)\n", target_port);
+    if (target_set) printf("  host destino    : %s:%u (%s)\n", ipaddr_ntoa(&target_ip), target_port, raw_mode ? "crudo" : "http");
+    else printf("  host destino    : auto (cliente conectado, puerto %u, %s)\n", target_port, raw_mode ? "crudo" : "http");
 }
+
+void uploader_set_mode(bool raw) {
+    raw_mode = raw;
+    LOG("modo de envio: %s", raw ? "crudo (solo los bytes del archivo)" : "http (POST)");
+}
+
+bool uploader_mode_raw(void) { return raw_mode; }
 
 // Elige destino por defecto: primer cliente del AP (192.168.4.16).
 static void ensure_target(void) {
     if (target_set) return;
-    IP4_ADDR(ip_2_ip4(&target_ip), 192, 168, 4, 16);
+    uint32_t c = netdiag_last_client_ip();
+    if (c) IP4_ADDR(ip_2_ip4(&target_ip), (c >> 24) & 0xff, (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
+    else   IP4_ADDR(ip_2_ip4(&target_ip), 192, 168, 4, 16);
     IP_SET_TYPE(&target_ip, IPADDR_TYPE_V4);
 }
 
@@ -128,8 +138,19 @@ static err_t pump_send(struct tcp_pcb *tpcb) {
             if (tcp_write(tpcb, header + hdr_pos, n, TCP_WRITE_FLAG_COPY) != ERR_OK) { tcp_output(tpcb); return ERR_OK; }
             hdr_pos += n;
         }
-        state = (body_rem > 0) ? UP_BODY : UP_WAIT;
-        if (state == UP_WAIT) { tcp_output(tpcb); return ERR_OK; }
+        if (body_rem > 0) {
+            state = UP_BODY;
+        } else if (raw_mode) {         // archivo vacio en modo crudo: cerrar ya
+            ok_count++;
+            close_pcb();
+            file_idx++;
+            state = UP_NEXT;
+            return ERR_OK;
+        } else {
+            state = UP_WAIT;
+            tcp_output(tpcb);
+            return ERR_OK;
+        }
     }
     if (state == UP_BODY) {
         uint32_t cb = fat_cluster_bytes();
@@ -152,7 +173,16 @@ static err_t pump_send(struct tcp_pcb *tpcb) {
             }
         }
         tcp_output(tpcb);
-        if (body_rem == 0) state = UP_WAIT;   // esperamos respuesta/cierre del receptor
+        if (body_rem == 0) {
+            if (raw_mode) {           // crudo: cerramos para marcar fin de archivo
+                ok_count++;
+                close_pcb();           // tcp_close envia los datos en cola y luego FIN
+                file_idx++;
+                state = UP_NEXT;
+            } else {
+                state = UP_WAIT;       // http: esperamos respuesta/cierre del receptor
+            }
+        }
     }
     return ERR_OK;
 }
@@ -161,16 +191,30 @@ static err_t on_connected(void *arg, struct tcp_pcb *tpcb, err_t err) {
     (void)arg;
     if (err != ERR_OK) { fail_current("no se pudo conectar"); return ERR_OK; }
     up_file_t *f = &files[file_idx];
-    LOG("ENVIO -> %s:%u  POST /%s (%lu B)", ipaddr_ntoa(&target_ip), target_port, f->name, (unsigned long)f->size);
-    hdr_len = snprintf(header, sizeof(header),
-        "POST /%s HTTP/1.1\r\nHost: %s:%u\r\nContent-Type: application/octet-stream\r\n"
-        "Content-Length: %lu\r\nConnection: close\r\n\r\n",
-        f->name, ipaddr_ntoa(&target_ip), target_port, (unsigned long)f->size);
-    hdr_pos = 0;
     body_cl = f->cluster;
     body_off = 0;
     body_rem = f->size;
-    state = UP_HEADER;
+    if (raw_mode) {
+        LOG("ENVIO -> %s:%u  %s (%lu B, crudo)", ipaddr_ntoa(&target_ip), target_port, f->name, (unsigned long)f->size);
+        hdr_len = hdr_pos = 0;
+        if (body_rem > 0) {
+            state = UP_BODY;
+        } else {               // archivo vacio: conexion vacia, contar y seguir
+            ok_count++;
+            close_pcb();
+            file_idx++;
+            state = UP_NEXT;
+            return ERR_OK;
+        }
+    } else {
+        LOG("ENVIO -> %s:%u  POST /%s (%lu B)", ipaddr_ntoa(&target_ip), target_port, f->name, (unsigned long)f->size);
+        hdr_len = snprintf(header, sizeof(header),
+            "POST /%s HTTP/1.1\r\nHost: %s:%u\r\nContent-Type: application/octet-stream\r\n"
+            "Content-Length: %lu\r\nConnection: close\r\n\r\n",
+            f->name, ipaddr_ntoa(&target_ip), target_port, (unsigned long)f->size);
+        hdr_pos = 0;
+        state = UP_HEADER;
+    }
     return pump_send(tpcb);
 }
 

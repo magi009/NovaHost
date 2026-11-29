@@ -38,4 +38,15 @@ grep -A1 "^---- GET /no-existe.bin" http.txt | grep -q "404"
 grep -q "uploader_start llamado" http.txt    # /api/send dispara el envio
 grep -A15 "GET /api/send" http.txt | grep -q "envio iniciado"
 cp http.txt /tmp/run_http.txt
+# --- Prueba del uploader (envio del Pico a un host): modo crudo y http ---
+gcc -D_GNU_SOURCE -DNOVAHOST_HOST_TEST -g -fsanitize=address,undefined -Wall -Wno-unused-function -Wno-unused-variable \
+    -I "$HERE/ustubs" -I "$SRC" -I "$LWIP_INC" -o test_upload "$HERE/test_upload.c" "$SRC/uploader.c" "$SRC/flash_disk.c" "$SRC/fat_ro.c"
+./test_upload > up.txt 2>&1
+cat up.txt
+grep -q "destino=192.168.4.10:8080" up.txt           # destino automatico = cliente conectado
+grep -q "tiene_POST=0" up.txt                         # modo crudo: sin cabeceras HTTP
+grep -q "bytes_crudos=382656" up.txt                  # suma exacta de los 6 archivos
+grep -q "conexiones=6 tiene_POST=1" up.txt                 # modo http: con POST
+grep -q "destino_manual=192.168.4.99" up.txt          # destino manual
+
 echo "OK: todas las pruebas en PC pasaron"

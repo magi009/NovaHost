@@ -52,11 +52,18 @@ static void dns_name(const uint8_t *q, size_t len, char *out, size_t outsz) {
     out[o] = 0;
 }
 
+static uint32_t last_client;   // IP del ultimo cliente visto (0 si ninguno)
+
+uint32_t netdiag_last_client_ip(void) { return last_client; }
+
 int novahost_ip4_input_hook(struct pbuf *p, struct netif *inp) {
     (void)inp;
     if (!p || p->len < 20) return 0;
     const uint8_t *ip = (const uint8_t *)p->payload;
     if ((ip[0] >> 4) != 4) return 0;
+    if (ip[12] == 192 && ip[13] == 168 && ip[14] == 4 && ip[15] != 1 && ip[15] != 255) {
+        last_client = ((uint32_t)ip[12] << 24) | (ip[13] << 16) | (ip[14] << 8) | ip[15];
+    }
     uint32_t ihl = (ip[0] & 15u) * 4u;
     uint8_t proto = ip[9];
     if (p->len < ihl + 8) return 0;

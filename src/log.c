@@ -91,6 +91,8 @@ static void print_help(void) {
            "  sync        graba en flash la cache pendiente\n"
            "  enviar      envia los archivos de /" SHARE_DIR " al host destino\n"
            "  host IP P   fija el host destino y su puerto (ej: host 192.168.4.16 8080)\n"
+           "  modo crudo  envia solo los bytes del archivo (payload)\n"
+           "  modo http   envia con cabeceras HTTP POST\n"
            "  reboot      reinicia el Pico\n"
            "  bootsel     reinicia en modo BOOTSEL (para actualizar firmware)\n"
            "  format SI   BORRA la unidad y crea /" SHARE_DIR " vacia\n\n");
@@ -107,6 +109,10 @@ static void run_command(char *cmd) {
         novahost_print_listing();
     } else if (!strcmp(cmd, "enviar") || !strcmp(cmd, "send")) {
         uploader_start();
+    } else if (!strcmp(cmd, "modo crudo") || !strcmp(cmd, "modo raw")) {
+        uploader_set_mode(true);
+    } else if (!strcmp(cmd, "modo http")) {
+        uploader_set_mode(false);
     } else if (!strncmp(cmd, "host", 4) && (cmd[4] == ' ' || cmd[4] == 0)) {
         char ip[40]; int port = 0;
         int n = sscanf(cmd + 4, "%39s %d", ip, &port);

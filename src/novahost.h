@@ -67,6 +67,8 @@ bool uploader_busy(void);
 void uploader_task(void);
 void uploader_set_target(const char *ip, uint16_t port);
 void uploader_print_target(void);
+void uploader_set_mode(bool raw);
+bool uploader_mode_raw(void);
 
 // ---------------- bootsel.c ----------------
 void bootsel_task(void);
@@ -76,5 +78,6 @@ void novahost_print_status(void);
 void novahost_print_listing(void);
 int  novahost_wifi_clients(void);
 void novahost_activity(void);
+uint32_t netdiag_last_client_ip(void);   // ultima IP de cliente vista (net_diag)
 
 #endif
